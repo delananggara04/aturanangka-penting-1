@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ANGKA PENTING - Delan, S.Kom, S.Pd.I</title>
+    <!-- Memuat Tailwind CSS untuk styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat Font Awesome untuk ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* Mengatur font global dan warna dasar */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+        }
+
+        /* Kelas untuk notifikasi unik */
+        .notification-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 2rem 3rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+            text-align: center;
+            transition: opacity 0.3s ease-in-out;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .correct-bg {
+            background-color: #4ade80; /* Hijau Terang */
+            color: white;
+            animation: bounceIn 0.5s;
+        }
+
+        .wrong-bg {
+            background-color: #f87171; /* Merah Terang */
+            color: white;
+            animation: shake 0.5s;
+        }
+
+        @keyframes bounceIn {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+            50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+            70% { transform: translate(-50%, -50%) scale(0.9); }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(-50%, -50%); }
+            20%, 60% { transform: translate(-50%, -50%) translateX(-5px); }
+            40%, 80% { transform: translate(-50%, -50%) translateX(5px); }
+        }
+
+        /* Animasi logo 3D */
+        .logo-3d {
+            transform: rotateX(20deg) rotateY(30deg) translateZ(0);
+            box-shadow: 10px 10px 20px rgba(0, 0, 0, 0.2);
+            transition: transform 0.5s ease-in-out;
+        }
+        .logo-3d:hover {
+            transform: rotateX(15deg) rotateY(15deg) translateZ(5px) scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+<!-- Kontainer Utama Aplikasi -->
+<div id="app" class="min-h-screen flex flex-col items-center justify-center p-4">
+    <!-- Konten akan dimuat di sini oleh JavaScript -->
+</div>
+
+<!-- Kotak Notifikasi -->
+<div id="notification" class="notification-box">
+    <div id="notification-icon" class="text-4xl mb-3"></div>
+    <div id="notification-message" class="text-xl font-bold"></div>
+</div>
+
+<script type="module">
+    // PERBAIKAN: Semua impor modul harus berada di tingkat atas (top-level) skrip module
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, setDoc, doc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+
+    // --- Variabel Global untuk Firebase (Wajib ada di lingkungan ini) ---
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    let app, db, auth;
+    let userId = null;
+
+    if (Object.keys(firebaseConfig).length > 0) {
+        setLogLevel('Debug');
+
+        // Inisialisasi Firebase
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Otentikasi
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                userId = user.uid;
+            } else {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    userId = auth.currentUser?.uid || crypto.randomUUID();
+                } catch (error) {
+                    console.error("Firebase Auth Error:", error);
+                    userId = crypto.randomUUID();
+                }
+            }
+        });
+    } else {
+        // Fallback jika tidak ada Firebase config
+        userId = crypto.randomUUID();
+        console.warn("Firebase configuration not found. Running as a purely client-side app.");
+    }
+
+    // --- Data Kuis ---
+    const quizData = [
+        {
+            question: "Bilangan 356 memiliki berapa angka penting?",
+            options: ["1", "2", "3", "4", "5"],
+            answer: 2 // Indeks C (0, 1, 2)
+        },
+        {
+            question: "Dalam bilangan 987654, jumlah angka pentingnya adalah …",
+            options: ["3", "4", "5", "6", "7"],
+            answer: 3 // Indeks D
+        },
+        {
+            question: "Bilangan 0,00705 memiliki berapa angka penting?",
+            options: ["2", "3", "4", "5"],
+            answer: 1 // Indeks B (7, 0, 5)
+        },
+        {
+            question: "Bilangan 15000 (tanpa titik desimal) memiliki berapa angka penting?",
+            options: ["2", "3", "4", "5"],
+            answer: 0 // Indeks A (1, 5)
+        },
+        {
+            question: "Hasil pengukuran adalah 2,50 meter. Berapa jumlah angka pentingnya?",
+            options: ["1", "2", "3", "4"],
+            answer: 2 // Indeks C (2, 5, 0)
+        },
+        {
+            question: "Tentukan jumlah angka penting dari 1,020.",
+            options: ["2", "3", "4", "5"],
+            answer: 2 // Indeks C (1, 0, 2, 0)
+        },
+        {
+            question: "Hasil perkalian 2,5 cm (2 AP) dan 1,50 cm (3 AP) harus dilaporkan dalam berapa angka penting?",
+            options: ["1", "2", "3", "4"],
+            answer: 1 // Indeks B (Mengikuti AP terkecil: 2 AP)
+        },
+        {
+            question: "Hasil penjumlahan 12,3 cm + 5,00 cm harus dilaporkan dengan berapa angka desimal?",
+            options: ["1", "2", "3", "4"],
+            answer: 0 // Indeks A (Mengikuti tempat desimal terkecil: 1 tempat desimal)
+        },
+        {
+            question: "Berapa jumlah angka penting dalam bilangan 6,02 x 10^23?",
+            options: ["1", "2", "3", "23"],
+            answer: 2 // Indeks C (6, 0, 2)
+        },
+        {
+            question: "Bilangan mana yang memiliki 4 angka penting?",
+            options: ["4000", "0,400", "4,000", "0,004"],
+            answer: 2 // Indeks C (4.000, trailing zero setelah desimal)
+        }
+    ];
+
+    // --- State Aplikasi ---
+    let currentPage = 'splash';
+    let currentQuestionIndex = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+    let studentInfo = { group: '', className: '' };
+
+    const appContainer = document.getElementById('app');
+    const notificationBox = document.getElementById('notification');
+    const notificationIcon = document.getElementById('notification-icon');
+    const notificationMessage = document.getElementById('notification-message');
+
+    // --- Fungsi Utilitas ---
+
+    // Menampilkan Notifikasi Unik
+    function showNotification(isCorrect) {
+        // Reset kelas dan opacity
+        notificationBox.classList.remove('correct-bg', 'wrong-bg');
+        notificationBox.style.opacity = '0';
+        
+        if (isCorrect) {
+            notificationBox.classList.add('correct-bg');
+            notificationIcon.innerHTML = '<i class="fas fa-check-circle"></i>';
+            notificationMessage.textContent = 'HEBAT! Jawaban Anda Benar!';
+        } else {
+            notificationBox.classList.add('wrong-bg');
+            notificationIcon.innerHTML = '<i class="fas fa-times-circle"></i>';
+            notificationMessage.textContent = 'KURANG TEPAT! Coba Lagi Belajar!';
+        }
+
+        // Tampilkan notifikasi
+        notificationBox.style.opacity = '1';
+        notificationBox.style.pointerEvents = 'auto';
+
+        // Sembunyikan notifikasi setelah 1.5 detik
+        setTimeout(() => {
+            notificationBox.style.opacity = '0';
+            notificationBox.style.pointerEvents = 'none';
+        }, 1500);
+    }
+
+    // --- Render Halaman ---
+
+    // 1. Halaman Splash
+    function renderSplashPage() {
+        currentPage = 'splash';
+        appContainer.innerHTML = `
+            <div class="flex flex-col items-center justify-center p-8 bg-white shadow-2xl rounded-2xl max-w-lg w-full transform transition duration-500 hover:scale-[1.02]">
+                
+                <!-- Kotak Judul dengan Warna #A6FF96 -->
+                <div class="p-8 mb-8 w-full rounded-2xl logo-3d" style="background-color: #A6FF96; color: #1e3919;">
+                    <div class="flex flex-col items-center">
+                        <!-- Logo 3D untuk Angka Penting (Menggunakan Ikon Penggaris & Angka) -->
+                        <div class="text-6xl mb-4 font-extrabold text-white transform rotate-45">
+                            <i class="fas fa-ruler-combined"></i>
+                            <span class="text-4xl absolute -bottom-2 -right-2 font-bold">4.20</span>
+                        </div>
+                        <h1 class="text-4xl font-extrabold text-center tracking-tight">ANGKA PENTING</h1>
+                        <p class="mt-2 text-sm font-medium">desain by Delan, S.Kom, S.Pd.I</p>
+                    </div>
+                </div>
+
+                <p class="text-lg text-gray-600 mb-8 text-center">Selamat datang di modul pembelajaran fisika Angka Penting. Mari kita mulai!</p>
+
+                <button onclick="navigate('home')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 transform hover:scale-105">
+                    <i class="fas fa-sign-in-alt mr-2"></i> Masuk ke Menu Home
+                </button>
+            </div>
+        `;
+    }
+
+    // 2. Halaman Home Menu
+    function renderHomePage() {
+        currentPage = 'home';
+        appContainer.innerHTML = `
+            <div class="flex flex-col items-center justify-center p-8 bg-white shadow-2xl rounded-2xl max-w-2xl w-full">
+                <h1 class="text-3xl font-bold mb-6 text-gray-800">Menu Utama Pembelajaran</h1>
+                <p class="text-gray-500 mb-8">Pilih menu di bawah ini untuk memulai belajar atau latihan soal.</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
+                    
+                    <!-- Menu Aturan Angka Penting (#FFA1F5) -->
+                    <button onclick="navigate('rules')" class="p-6 rounded-xl shadow-lg transition duration-300 transform hover:scale-[1.05] flex flex-col items-center text-center" style="background-color: #FFA1F5; color: #5a1955;">
+                        <i class="fas fa-book-reader text-5xl mb-3"></i>
+                        <span class="text-xl font-bold">Menu Aturan Angka Penting</span>
+                        <span class="text-sm mt-1">Pelajari dasar-dasar Angka Penting</span>
+                    </button>
+
+                    <!-- Menu Latihan Soal (#BC7AF9) -->
+                    <button onclick="navigate('quiz_input')" class="p-6 rounded-xl shadow-lg transition duration-300 transform hover:scale-[1.05] flex flex-col items-center text-center" style="background-color: #BC7AF9; color: #4b2679;">
+                        <i class="fas fa-question-circle text-5xl mb-3"></i>
+                        <span class="text-xl font-bold">Menu Latihan Soal</span>
+                        <span class="text-sm mt-1">Uji pemahaman Anda dengan kuis</span>
+                    </button>
+                </div>
+                
+                <button onclick="navigate('splash')" class="mt-8 text-gray-600 hover:text-indigo-600 transition duration-300">
+                    <i class="fas fa-arrow-left mr-2"></i> Kembali ke Halaman Utama
+                </button>
+            </div>
+        `;
+    }
+
+    // 3. Halaman Aturan Angka Penting
+    function renderRulesPage() {
+        currentPage = 'rules';
+        appContainer.innerHTML = `
+            <div class="flex flex-col p-8 bg-white shadow-2xl rounded-2xl max-w-4xl w-full">
+                <h1 class="text-3xl font-bold mb-6 text-indigo-600 border-b-2 pb-2">Aturan Angka Penting</h1>
+                
+                <div class="space-y-6 text-gray-700">
+                    
+                    <div class="p-4 rounded-lg bg-gray-50 border-l-4 border-indigo-500">
+                        <h2 class="text-xl font-semibold mb-2">Aturan 1: Semua Angka Bukan Nol</h2>
+                        <p class="mb-2"><i class="fas fa-dot-circle text-indigo-500 mr-2"></i>Semua angka yang bukan nol adalah Angka Penting (AP).</p>
+                        <div class="bg-white p-3 rounded-md shadow-sm">
+                            <p class="font-mono text-sm">Contoh:</p>
+                            <ul class="list-disc list-inside ml-4 text-sm space-y-1">
+                                <li><span class="font-bold">47,5 cm</span> = 3 AP</li>
+                                <li><span class="font-bold">41,27 gram</span> = 4 AP</li>
+                                <li><span class="font-bold">4,2685 kg</span> = 5 AP</li>
+                                <li><span class="font-bold">112567 km</span> = 6 AP</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-lg bg-gray-50 border-l-4 border-indigo-500">
+                        <h2 class="text-xl font-semibold mb-2">Aturan 2: Angka Nol</h2>
+                        <ul class="list-disc ml-6 space-y-3">
+                            <li><i class="fas fa-dot-circle text-indigo-500 mr-2"></i>Angka nol yang terletak di antara angka bukan nol adalah AP.
+                                <div class="bg-white p-3 rounded-md shadow-sm mt-1">Contoh: <span class="font-bold font-mono">2008</span> memiliki 4 AP.</div>
+                            </li>
+                            <li><i class="fas fa-dot-circle text-indigo-500 mr-2"></i>Angka nol di sebelah kanan (akhir) setelah tanda desimal adalah AP.
+                                <div class="bg-white p-3 rounded-md shadow-sm mt-1">Contoh: <span class="font-bold font-mono">1,500</span> memiliki 4 AP.</div>
+                            </li>
+                            <li><i class="fas fa-dot-circle text-indigo-500 mr-2"></i>Angka nol di sebelah kiri (awal) tanda desimal dan sebelum angka bukan nol pertama BUKAN AP.
+                                <div class="bg-white p-3 rounded-md shadow-sm mt-1">Contoh: <span class="font-bold font-mono">0,0045</span> memiliki 2 AP (hanya 4 dan 5).</div>
+                            </li>
+                            <li><i class="fas fa-dot-circle text-indigo-500 mr-2"></i>Angka nol di sebelah kanan angka bukan nol dan tanpa tanda desimal BUKAN AP, kecuali ada tanda tertentu (misalnya garis bawah).
+                                <div class="bg-white p-3 rounded-md shadow-sm mt-1">Contoh: <span class="font-bold font-mono">15000</span> memiliki 2 AP.</div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <button onclick="navigate('home')" class="mt-8 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg shadow transition duration-300 transform hover:scale-105 w-fit self-center">
+                    <i class="fas fa-home mr-2"></i> Kembali ke Menu Home
+                </button>
+            </div>
+        `;
+    }
+
+    // 4. Halaman Input Kuis
+    function renderQuizInput() {
+        currentPage = 'quiz_input';
+        appContainer.innerHTML = `
+            <div class="flex flex-col items-center p-8 bg-white shadow-2xl rounded-2xl max-w-md w-full">
+                <h1 class="text-3xl font-bold mb-6 text-purple-600"><i class="fas fa-pencil-alt mr-2"></i> Mulai Kuis</h1>
+                <p class="text-gray-500 mb-6 text-center">Isi data di bawah ini sebelum memulai latihan soal.</p>
+                
+                <div class="w-full space-y-4">
+                    <input id="group-name" type="text" placeholder="Nama Kelompok / Nama Anda" value="${studentInfo.group}" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    <input id="class-name" type="text" placeholder="Kelas" value="${studentInfo.className}" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+                </div>
+
+                <button id="start-quiz-btn" class="mt-8 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 transform hover:scale-105 disabled:opacity-50" disabled>
+                    <i class="fas fa-play mr-2"></i> Mulai Kuis
+                </button>
+
+                <button onclick="navigate('home')" class="mt-4 text-gray-600 hover:text-purple-600 transition duration-300">
+                    <i class="fas fa-arrow-left mr-2"></i> Kembali ke Menu Home
+                </button>
+            </div>
+        `;
+        
+        const groupInput = document.getElementById('group-name');
+        const classInput = document.getElementById('class-name');
+        const startBtn = document.getElementById('start-quiz-btn');
+
+        const checkInputs = () => {
+            const groupVal = groupInput.value.trim();
+            const classVal = classInput.value.trim();
+            startBtn.disabled = !(groupVal.length > 0 && classVal.length > 0);
+        };
+
+        groupInput.addEventListener('input', checkInputs);
+        classInput.addEventListener('input', checkInputs);
+
+        // Panggil checkInputs saat render jika nilai sudah ada
+        checkInputs();
+
+        startBtn.onclick = () => {
+            studentInfo.group = groupInput.value.trim();
+            studentInfo.className = classInput.value.trim();
+            
+            // Reset kuis state
+            currentQuestionIndex = 0;
+            correctCount = 0;
+            wrongCount = 0;
+
+            renderQuizPage();
+        };
+    }
+
+    // 5. Halaman Kuis (Pertanyaan)
+    function renderQuizPage() {
+        currentPage = 'quiz';
+        const question = quizData[currentQuestionIndex];
+        const totalQuestions = quizData.length;
+
+        if (!question) {
+            // Jika sudah selesai, tampilkan hasil
+            renderQuizResult();
+            return;
+        }
+
+        const questionNumber = currentQuestionIndex + 1;
+
+        const optionsHtml = question.options.map((option, index) => `
+            <button onclick="checkAnswer(${index})" class="quiz-option text-left w-full p-4 mb-3 border-2 border-purple-300 rounded-xl hover:bg-purple-100 transition duration-200 shadow-md transform hover:scale-[1.01]">
+                <span class="font-bold mr-3">${String.fromCharCode(65 + index)}.</span> ${option}
+            </button>
+        `).join('');
+
+        appContainer.innerHTML = `
+            <div class="flex flex-col p-8 bg-white shadow-2xl rounded-2xl max-w-xl w-full">
+                <div class="flex justify-between items-center mb-6 border-b pb-3">
+                    <h2 class="text-2xl font-bold text-purple-700">Soal ke-${questionNumber} dari ${totalQuestions}</h2>
+                    <span class="text-sm font-semibold text-gray-500">Nilai: ${correctCount * 10}</span>
+                </div>
+
+                <div class="p-4 bg-purple-50 rounded-lg mb-6">
+                    <p class="text-xl font-medium text-gray-800">${question.question}</p>
+                </div>
+                
+                <div id="quiz-options-container" class="space-y-3">
+                    ${optionsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    // Fungsi untuk memeriksa jawaban dan lanjut ke soal berikutnya
+    window.checkAnswer = (selectedIndex) => {
+        const question = quizData[currentQuestionIndex];
+        const isCorrect = selectedIndex === question.answer;
+
+        if (isCorrect) {
+            correctCount++;
+            showNotification(true);
+        } else {
+            wrongCount++;
+            showNotification(false);
+        }
+
+        // Disable semua tombol setelah dijawab
+        document.querySelectorAll('.quiz-option').forEach(btn => btn.disabled = true);
+
+        // Lanjut ke soal berikutnya setelah notifikasi selesai
+        setTimeout(() => {
+            currentQuestionIndex++;
+            renderQuizPage();
+        }, 1500);
+    };
+
+
+    // 6. Halaman Hasil Kuis
+    function renderQuizResult() {
+        currentPage = 'quiz_result';
+        const totalScore = correctCount * 10;
+        
+        appContainer.innerHTML = `
+            <div class="flex flex-col items-center p-8 bg-white shadow-2xl rounded-2xl max-w-lg w-full text-center">
+                
+                <h1 class="text-4xl font-extrabold mb-2 text-green-600"><i class="fas fa-trophy mr-2"></i> Kuis Selesai!</h1>
+                <p class="text-gray-600 mb-8">Berikut adalah hasil Latihan Soal Angka Penting Anda.</p>
+
+                <!-- Detail Peserta -->
+                <div class="w-full mb-6 p-4 bg-gray-100 rounded-lg border-l-4 border-indigo-500 text-left">
+                    <p class="font-semibold text-sm text-gray-700">Kelompok/Nama: <span class="font-bold text-indigo-600">${studentInfo.group}</span></p>
+                    <p class="font-semibold text-sm text-gray-700">Kelas: <span class="font-bold text-indigo-600">${studentInfo.className}</span></p>
+                </div>
+
+                <!-- Hasil Kuis -->
+                <div id="quiz-results" class="w-full space-y-4 mb-8">
+                    <div class="flex justify-between items-center p-3 rounded-lg bg-green-100 border border-green-300">
+                        <span class="font-medium text-green-700"><i class="fas fa-check-circle mr-2"></i> Jumlah Soal Benar:</span>
+                        <span class="text-2xl font-bold text-green-700">${correctCount}</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 rounded-lg bg-red-100 border border-red-300">
+                        <span class="font-medium text-red-700"><i class="fas fa-times-circle mr-2"></i> Jumlah Soal Salah:</span>
+                        <span class="text-2xl font-bold text-red-700">${wrongCount}</span>
+                    </div>
+                    <div class="flex justify-between items-center p-4 rounded-lg bg-yellow-400 border border-yellow-500 shadow-md">
+                        <span class="font-medium text-yellow-900 text-lg"><i class="fas fa-star mr-2"></i> Jumlah Nilai Akhir:</span>
+                        <span class="text-3xl font-extrabold text-yellow-900">${totalScore}</span>
+                    </div>
+                </div>
+
+                <div class="p-4 bg-blue-100 rounded-lg border border-blue-300 mb-8 w-full">
+                    <p class="text-blue-700 font-medium">
+                        <i class="fas fa-camera mr-2"></i> <span class="font-bold">PERINTAH:</span> Silakan lakukan *screenshot* (tangkapan layar) pada hasil ini dan kirimkan kepada guru Anda.
+                    </p>
+                </div>
+
+                <button onclick="navigate('home')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 transform hover:scale-105">
+                    <i class="fas fa-undo-alt mr-2"></i> Kembali ke Menu Home
+                </button>
+            </div>
+        `;
+    }
+
+    // --- Fungsi Navigasi Utama ---
+    window.navigate = (page) => {
+        // Reset scroll position
+        window.scrollTo(0, 0);
+
+        // Hapus semua konten notifikasi yang mungkin ada
+        notificationBox.style.opacity = '0';
+        
+        switch (page) {
+            case 'splash':
+                renderSplashPage();
+                break;
+            case 'home':
+                renderHomePage();
+                break;
+            case 'rules':
+                renderRulesPage();
+                break;
+            case 'quiz_input':
+                renderQuizInput();
+                break;
+            case 'quiz_result':
+                renderQuizResult();
+                break;
+            default:
+                renderSplashPage();
+                break;
+        }
+    };
+
+    // Mulai Aplikasi
+    window.onload = () => {
+        // Pastikan fungsi navigasi global tersedia
+        window.navigate = navigate;
+        // Tampilkan halaman awal saat dokumen dimuat
+        navigate('splash'); 
+    };
+</script>
